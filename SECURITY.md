@@ -4,7 +4,7 @@ Passyble is a password manager made by Sensyble LLC (Sheridan, Wyoming, USA). We
 who helps keep its users safe, and we take every report seriously.
 
 This repository, [PassybleFirefox](https://github.com/sensyble/PassybleFirefox), holds the Firefox packaging of the shared browser extension (manifest overrides, AMO packaging and its tests). A bug in the extension's own code is in PassybleExtension, but you can report it here too. The same policy covers every Passyble repository
-and service; it is also published at https://passyble.com/vulnerability-disclosure/.
+and service; it is also published at https://www.passyble.com/vulnerability-disclosure/.
 
 ## Supported versions
 

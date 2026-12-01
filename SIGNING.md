@@ -63,7 +63,7 @@ add it to the overrides for that build only, and publish an `updates.json` like:
   "addons": {
     "pass@sensyble.com": {
       "updates": [
-        { "version": "0.2.0", "update_link": "https://passyble.com/download/firefox/passyble-0.2.0.xpi" }
+        { "version": "0.2.0", "update_link": "https://www.passyble.com/download/firefox/passyble-0.2.0.xpi" }
       ]
     }
   }

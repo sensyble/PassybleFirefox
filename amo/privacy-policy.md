@@ -1,6 +1,6 @@
 Passyble for Firefox: privacy policy
 
-Passyble is made by Sensyble LLC (www.sensyble.net). This is the part of the Passyble privacy policy that covers the Firefox add-on. The full policy, for all Passyble apps and the website: https://passyble.com/privacy/
+Passyble is made by Sensyble LLC (www.sensyble.net). This is the part of the Passyble privacy policy that covers the Firefox add-on. The full policy, for all Passyble apps and the website: https://www.passyble.com/privacy/
 
 Where your vault is
 
@@ -50,4 +50,4 @@ Permissions
 
 Contact
 
-Sensyble LLC, Sheridan, Wyoming, USA. hello@sensyble.net. Full policy: https://passyble.com/privacy/
+Sensyble LLC, Sheridan, Wyoming, USA. hello@sensyble.net. Full policy: https://www.passyble.com/privacy/
