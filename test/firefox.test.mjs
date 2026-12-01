@@ -44,7 +44,7 @@ test('the Firefox manifest: event page module, gecko id, minimum 140, data conse
   assert.equal(GECKO_ID, 'pass@sensyble.com', 'the native host allows exactly this id (FIREFOX_EXTENSION_ID)');
   assert.equal(GECKO_MIN_VERSION, '140.0', 'built-in data consent (140), storage.session (115), MAIN-world scripts (128)');
   assert.deepEqual(DATA_COLLECTION.required, ['none'], 'nothing leaves the browser by default');
-  assert.deepEqual(DATA_COLLECTION.optional, ['authenticationInfo', 'personallyIdentifyingInfo', 'financialAndPaymentInfo']);
+  assert.deepEqual(DATA_COLLECTION.optional, ['authenticationInfo', 'personallyIdentifyingInfo'], 'what the account sign-in asks for');
   assert.equal(ff.browser_specific_settings.gecko_android.strict_min_version, '142.0');
   for (const key of OVERRIDES.remove_keys) assert.equal(ff[key], undefined, key);
   assert.ok(!ff.permissions.includes('offscreen'));

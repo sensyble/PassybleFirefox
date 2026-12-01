@@ -101,12 +101,13 @@ The overrides ([`manifest.overrides.json`](manifest.overrides.json)):
 * **Minimum version 140**: built-in data consent (140), `storage.session` (115), `"world": "MAIN"` content scripts
   (128). Firefox for Android: 142 in `gecko_android` (its data consent); the add-on isn't offered for Android.
 * **Data consent** (required by AMO): `required: ["none"]`, so nothing leaves the browser by default, and optional
-  `authenticationInfo`, `personallyIdentifyingInfo`, `financialAndPaymentInfo`. A page asks for them on the click
-  that starts sending something from the extension itself (`Extension/src/shared/data-consent.js`): signing in to a
-  Passyble account in browser mode asks for the first two, and the background's account sign-in
-  (`Extension/src/background/account.js`) gets no token without them. Google Drive sync is done by the desktop app,
-  not the add-on, so nothing asks for `financialAndPaymentInfo` today. App mode sends nothing itself (the desktop app
-  does the network work) and asks nothing.
+  `authenticationInfo` and `personallyIdentifyingInfo`. A page asks for them on the click that starts sending
+  something from the extension itself (`Extension/src/shared/data-consent.js`): signing in to a Passyble account in
+  browser mode, and the background's account sign-in (`Extension/src/background/account.js`) gets no token without
+  them. Everything else the add-on sends needs that sign-in first (the Passyble password, Teams and Family shared
+  vaults, Send links; see `amo/reviewer-notes.md`). `financialAndPaymentInfo` was dropped in 0.1.4: the add-on never
+  sends card data in a form anyone but the vault's members can read. Google Drive sync is done by the desktop app.
+  App mode sends nothing itself (the desktop app does the network work) and asks nothing.
 * `key` and `minimum_chrome_version` are dropped.
 
 ### The vault in this browser

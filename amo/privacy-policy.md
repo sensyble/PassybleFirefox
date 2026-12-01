@@ -9,7 +9,7 @@ You choose one of two places in the add-on's settings ("Vault"):
 * In the Passyble app: if the Passyble desktop app is installed, the add-on talks to it on the same computer through Firefox's native messaging. The app holds and syncs the vault.
 * In this browser: the add-on keeps its own encrypted vault, with no app needed.
 
-In both modes the add-on sends nothing about you or your vault to Sensyble or any other server. It makes two kinds of requests: every few hours it asks account.passyble.com for the minimum supported version (a public list that is the same for everyone; nothing about you, your device or your vault is sent, though like any web request it shows your IP address), and if you choose Sign in, it contacts the Passyble account service (see Signing in). There is no analytics, advertising or crash reporting.
+Without a Passyble account, the add-on sends nothing about you or your vault to Sensyble or any other server: every few hours it asks account.passyble.com for the minimum supported version (a public list that is the same for everyone; nothing about you, your device or your vault is sent, though like any web request it shows your IP address). If you choose Sign in, it contacts the Passyble account service (see Signing in). There is no analytics, advertising or crash reporting.
 
 Reading pages
 
@@ -23,7 +23,7 @@ In app mode, the add-on never stores passwords, codes or other secrets. If you t
 
 Vault in this browser
 
-The encrypted vault is stored in the add-on's own storage in this Firefox profile (IndexedDB). Your master password goes through Argon2id inside the add-on, and items are encrypted with XChaCha20-Poly1305. The master password never leaves your browser and is never stored or logged. While unlocked, the vault key is kept in the browser's session storage, which only the add-on's own pages can read, and it is removed when the vault locks (after the idle time you set, when your computer locks, and when Firefox closes). In this mode the add-on does not sync, fetch website icons or check passwords against breach lists. A backup is the same encrypted file, downloaded to your computer when you choose it. Removing the add-on or the Firefox profile deletes the vault in the browser, so keep a backup.
+The encrypted vault is stored in the add-on's own storage in this Firefox profile (IndexedDB). Your master password goes through Argon2id inside the add-on, and items are encrypted with XChaCha20-Poly1305. The master password never leaves your browser and is never stored or logged. While unlocked, the vault key is kept in the browser's session storage, which only the add-on's own pages can read, and it is removed when the vault locks (after the idle time you set, when your computer locks, and when Firefox closes). On its own, the vault in this browser does not sync, fetch website icons or check passwords against breach lists; shared vaults and Send links (see Signing in) are the only things it exchanges with Sensyble, always end-to-end encrypted. A backup is the same encrypted file, downloaded to your computer when you choose it. Removing the add-on or the Firefox profile deletes the vault in the browser, so keep a backup.
 
 What else it stores
 
@@ -31,11 +31,11 @@ Your add-on settings, the sites where you chose "Never for this site" (addresses
 
 Signing in (optional)
 
-The add-on works the same without signing in. If you choose Sign in with the vault in this browser, the sign-in page of account.passyble.com opens in a browser sign-in window, on Sensyble's website. The add-on then receives a sign-in token and your account's e-mail address and keeps them in its own storage. It contacts account.passyble.com only to finish signing in, to renew that token when needed and to sign out. These requests carry the token and nothing from your vault; like any web request, they show your IP address. Your master password is never sent to Sensyble. With the Passyble app installed, Sign in only opens account.passyble.com in a new tab.
+The add-on works the same without signing in. If you choose Sign in with the vault in this browser, the sign-in page of account.passyble.com opens in a browser sign-in window, on Sensyble's website. The add-on then receives a sign-in token and your account's e-mail address and keeps them in its own storage. It contacts account.passyble.com to finish signing in, to renew that token when needed and to sign out, and for what you use with your account: opening a vault linked to it with your Passyble password (the password and your Secret Key stay in the browser; the service sends back your account key encrypted for this device), Teams and Family shared vaults, and Send links. Shared vault files are end-to-end encrypted for their members, and a Send link's key stays in the link, so Sensyble cannot read either; the service sees your e-mail address, your public keys and the shared vaults' and sends' metadata (who is a member, sizes, expiry, view counts). Like any web request, these show your IP address. Your master password is never sent to Sensyble. With the Passyble app installed, Sign in only opens account.passyble.com in a new tab.
 
 Firefox data collection
 
-The add-on declares that it requires no data collection. Signing in uses the optional categories authentication information and personally identifying information (your e-mail address), and Firefox asks for your consent before that.
+The add-on declares that it requires no data collection. Signing in uses the optional categories authentication information and personally identifying information (your e-mail address), and Firefox asks for your consent before that; everything that needs an account comes after it.
 
 Permissions
 
