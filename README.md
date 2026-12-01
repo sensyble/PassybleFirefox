@@ -69,23 +69,18 @@ npm run test:e2e                          # headless Firefox, throwaway profile,
 ```
 
 The end-to-end test ([`test/e2e/firefox-vault.e2e.mjs`](test/e2e/firefox-vault.e2e.mjs)) installs the built add-on
-as a temporary add-on in headless Firefox through geckodriver, with a test-only first background module that makes
-native messaging answer "No such native application": a native host registered for Firefox on the test machine (and
-the desktop app behind it) is never started. Google is a fake as well (`Extension/test/helpers/fake-drive.js`, the
-sign-in page and Drive); every other network request is refused. It checks that the event page starts with the
-WebAssembly vault, that the first run finds no app and offers the vault in the browser, signs in to (fake) Google
-through Firefox's loopback redirect with only the `launchWebAuthFlow` keys Firefox accepts, creates a vault in
-Drive, saves and finds a login for a local demo page, locks, refuses a wrong master password, unlocks, syncs, signs
-out of Google (the browser's copy goes), opens the vault from Drive again, and checks the identity redirect URL and
-the data consent API. It reports the sync data consent as granted, because headless Firefox can't click Firefox's
-prompt (the consent code is unit-tested in `Extension/test/browser-branches.test.js`). Firefox doesn't let WebDriver
+as a temporary add-on in headless Firefox through geckodriver, with test-only first background modules: native
+messaging answers "No such native application", so a native host registered for Firefox on the test machine (and
+the desktop app behind it) is never started, and every network request outside the add-on is refused and recorded.
+It checks that the event page starts with the WebAssembly vault, that the first run finds no app and offers the
+vault in the browser, the identity redirect URL and the data consent (the declared categories, none granted),
+creates a vault in this browser, saves and finds a login for a local demo page, locks, refuses a wrong master
+password, unlocks, downloads a backup, deletes the vault and opens the backup again, and that nothing but the
+public version list was requested. No account sign-in (that needs the real service). Firefox doesn't let WebDriver
 run scripts in extension pages, so the demo page talks to the background through a test-only extension frame.
+`FIREFOX_BINARY` points it at an installed Firefox instead of `npm run firefox`.
 
-Out of date: the test still drives the in-browser Google Drive flow, which the extension no longer has, and imports
-`Extension/test/helpers/fake-drive.js`, which is gone, so it fails before it starts. It needs a rewrite around a
-vault created in the browser.
-
-Last run (2026-11-08, Windows 11, Firefox 159.0.1 headless, on integrate/3l after the split): 4 of 4 passed. `web-ext lint`: 0 errors, 2 warnings
+Last run (2026-12-01, Windows 11, Firefox 161.0 headless through `FIREFOX_BINARY`, geckodriver 0.37.1, add-on 0.1.4): 5 of 5 passed. `web-ext lint` (10.8.0): 0 errors, 2 warnings
 (the dynamic `import()` of the content modules in `src/content/bridge.js` and `loader.js`; see the reviewer notes).
 
 ## What differs from Chrome

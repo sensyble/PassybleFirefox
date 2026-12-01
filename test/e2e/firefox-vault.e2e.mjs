@@ -1,8 +1,8 @@
 // Headless Firefox end-to-end test: real Firefox (`npm run firefox`), geckodriver over WebDriver HTTP, a throwaway
 // profile and demo data. The add-on is Firefox/dist/unpacked/ plus test-only background modules: native messaging
-// answers "host not found", so the real native host is never reached, and a fake Google
-// (Extension/test/helpers/fake-drive.js) answers launchWebAuthFlow and Drive and refuses any other network request.
-// Both fail closed. Headless Firefox can't click the data consent prompt, so the fake reports it granted.
+// answers "host not found", so the real native host is never reached, and every network request outside the add-on
+// is refused and recorded (the vault in this browser needs none; Google Drive sync is the desktop app's). Both fail
+// closed. No account sign-in: that needs the real account service.
 //   cd Firefox && npm install && npm run firefox && npm run package && npm run test:e2e
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,10 +12,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeZip } from '../../../Extension/scripts/package.mjs';
-import { firefoxRedirectUrls, GECKO_ID } from '../../scripts/firefox-manifest.mjs';
-import { CLIENT_ID } from '../../../Extension/test/helpers/fake-drive.js';
-
-const fakeDriveFile = fileURLToPath(new URL('../../../Extension/test/helpers/fake-drive.js', import.meta.url));
+import { DATA_COLLECTION, firefoxRedirectUrls, GECKO_ID } from '../../scripts/firefox-manifest.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const firefoxDir = path.resolve(here, '..', '..');
@@ -76,43 +73,25 @@ for (const api of [globalThis.browser, globalThis.chrome].filter(Boolean)) {
 }
 `;
 
-// Test-only background module: a fake Google (sign-in page and Drive) and no other network. Fails closed.
-const FAKE_GOOGLE = `
-import { fakeGoogle } from './e2e-fake-drive.js';
+// Test-only background module: no network outside the add-on. Every refused URL is recorded. Fails closed.
+const NO_NETWORK = `
 const api = globalThis.browser;
-const google = fakeGoogle({ email: 'demo@example.com' });
-globalThis.__e2eGoogle = google;
+const refused = [];
+globalThis.__e2eRefused = refused;
 const realFetch = globalThis.fetch.bind(globalThis);
 const own = api.runtime.getURL('');
-const fakeFetch = (input, init) => {
+const noNetwork = (input, init) => {
   const url = String(input?.url || input);
   if (url.startsWith(own)) return realFetch(input, init);
-  if (/^https:\\/\\/(www|oauth2)\\.googleapis\\.com\\//.test(url)) {
-    return google.fetch(url, init).catch((err) => { (google.errors ||= []).push(url + ': ' + err); throw err; });
-  }
-  (google.errors ||= []).push('refused ' + url);
+  refused.push(url);
   return Promise.reject(new TypeError('e2e: no network: ' + url));
 };
-const fakeFlow = async (details) => {
-  const keys = Object.keys(details).sort().join(',');
-  if (keys !== 'interactive,url' && keys !== 'url') throw new Error('e2e: Firefox refuses these launchWebAuthFlow keys: ' + keys);
-  const redirect = new URL(details.url).searchParams.get('redirect_uri');
-  if (redirect !== api.identity.getRedirectURL().replace(/^https:\\/\\/([0-9a-f]{40})\\.extensions\\.allizom\\.org\\/$/, 'http://127.0.0.1/mozoauth2/$1')) {
-    throw new Error('e2e: Google sign-in without Firefox loopback redirect: ' + redirect);
-  }
-  const answer = await google.identity.launchWebAuthFlow(details);
-  return answer.replace(/^https:\\/\\/[a-p]{32}\\.chromiumapp\\.org\\//, redirect);
-};
-const consent = async (q) => (q && q.data_collection ? true : realContains(q));
-const realContains = api.permissions.contains.bind(api.permissions);
-const swaps = [[globalThis, 'fetch', fakeFetch], [api.identity, 'launchWebAuthFlow', fakeFlow], [api.permissions, 'contains', consent]];
-for (const [obj, key, value] of swaps) {
-  try { obj[key] = value; } catch { /* read-only */ }
-  if (obj[key] !== value) { try { Object.defineProperty(obj, key, { value, configurable: true, writable: true }); } catch { /* no */ } }
-  if (obj[key] !== value) throw new Error('e2e: could not replace ' + key + '; the background does not start');
+try { globalThis.fetch = noNetwork; } catch { /* read-only */ }
+if (globalThis.fetch !== noNetwork) {
+  try { Object.defineProperty(globalThis, 'fetch', { value: noNetwork, configurable: true, writable: true }); } catch { /* no */ }
 }
+if (globalThis.fetch !== noNetwork) throw new Error('e2e: could not replace fetch; the background does not start');
 `;
-
 // Test-only extension page in a frame of the local demo page: WebDriver may not run scripts in extension
 // pages, so the demo page posts each request to this frame, which sends it to the background as an
 // extension page does and posts the answer back. Only the demo page's origin is answered.
@@ -135,7 +114,7 @@ const ops = {
   redirect: () => viaBackground('redirect'),
   permissions: () => viaBackground('permissions'),
   tab: (url) => viaBackground('tab', url),
-  google: () => viaBackground('google'),
+  refused: () => viaBackground('refused'),
 };
 addEventListener('message', async (e) => {
   if (e.origin !== allowed || !e.data || typeof e.data.n !== 'number' || !ops[e.data.op]) return;
@@ -152,7 +131,7 @@ const api = globalThis.browser;
 const ops = {
   redirect: () => api.identity.getRedirectURL(),
   permissions: () => api.permissions.getAll(),
-  google: () => ({ log: globalThis.__e2eGoogle?.log, errors: globalThis.__e2eGoogle?.errors || [] }),
+  refused: () => [...(globalThis.__e2eRefused || [])],
   tab: async (url) => (await api.tabs.query({})).find((t) => t.url === url)?.id ?? null,
 };
 api.runtime.onConnect.addListener((port) => {
@@ -233,17 +212,9 @@ before(async () => {
   cpSync(unpacked, ext, { recursive: true });
   writeFileSync(path.join(ext, 'src', 'e2e-no-native-host.js'), NO_NATIVE_HOST);
   writeFileSync(path.join(ext, 'src', 'e2e-ops.js'), E2E_OPS);
-  // The helper is written for Node: the two latin1 conversions it does with Buffer, in browser terms.
-  const bufferShim = `const Buffer = { from(x, enc) {
-  if (typeof x === 'string' && enc === 'latin1') return Uint8Array.from(x, (c) => c.charCodeAt(0));
-  const bytes = x instanceof Uint8Array ? x : typeof x === 'string' ? new TextEncoder().encode(x) : new Uint8Array(x.buffer ?? x);
-  return { toString: () => Array.from(bytes, (b) => String.fromCharCode(b)).join('') };
-} };\n`;
-  writeFileSync(path.join(ext, 'src', 'e2e-fake-drive.js'), bufferShim + readFileSync(fakeDriveFile, 'utf8'));
-  writeFileSync(path.join(ext, 'src', 'e2e-fake-google.js'), FAKE_GOOGLE);
-  writeFileSync(path.join(ext, 'src', 'google-client.json'), JSON.stringify({ client_id: CLIENT_ID }));
+  writeFileSync(path.join(ext, 'src', 'e2e-no-network.js'), NO_NETWORK);
   writeFileSync(path.join(ext, 'src', 'e2e-bg.js'),
-    "import './e2e-no-native-host.js';\nimport './e2e-fake-google.js';\nimport './e2e-ops.js';\nimport './background.js';\n");
+    "import './e2e-no-native-host.js';\nimport './e2e-no-network.js';\nimport './e2e-ops.js';\nimport './background.js';\n");
   const manifest = JSON.parse(readFileSync(path.join(ext, 'manifest.json'), 'utf8'));
   manifest.background.scripts = ['src/e2e-bg.js'];
   writeFileSync(path.join(ext, 'src', 'e2e-relay.html'), RELAY_HTML);
@@ -316,43 +287,52 @@ test('the event page starts; no Passyble app found; the vault in this browser is
   assert.equal(manifest.browser_specific_settings.gecko.id, GECKO_ID);
 });
 
-test('identity redirect and data consent are the ones Firefox/README.md lists', { skip }, async () => {
+test('identity redirect and data consent are the ones Firefox/README.md lists; nothing optional is granted', { skip }, async () => {
   assert.equal(await relay('redirect'), firefoxRedirectUrls().web);
+  const manifest = await relay('manifest');
+  // Firefox adds has_previous_consent (false for a new install) to the manifest it reports.
+  const { required, optional } = manifest.browser_specific_settings.gecko.data_collection_permissions;
+  assert.deepEqual({ required, optional }, { required: DATA_COLLECTION.required, optional: DATA_COLLECTION.optional });
+  assert.deepEqual(DATA_COLLECTION.optional, ['authenticationInfo', 'personallyIdentifyingInfo']);
+  assert.ok(!manifest.background.service_worker, 'an event page, no service worker (Firefox reports null)');
+  assert.ok(manifest.background.scripts?.some((s) => String(s).endsWith('e2e-bg.js')), JSON.stringify(manifest.background));
+  assert.equal(manifest.permissions.includes('offscreen'), false);
   const perms = await relay('permissions');
   assert.ok(Array.isArray(perms.data_collection), 'Firefox 140+ data consent');
   assert.deepEqual(perms.data_collection.filter((c) => c !== 'none'), [], 'nothing optional granted by default');
 });
 
-test('sign in to Google Drive, create a vault there, save a login, lock and unlock it', { skip }, async () => {
-  assert.equal((await bg('vault.state')).drive?.configured, true, 'Google sign-in works in Firefox (loopback redirect)');
-  assert.equal((await bg('drive.sign-in')).email, 'demo@example.com');
-  assert.deepEqual((await bg('drive.list')).vaults, [], 'nothing in Drive yet');
-  await assert.rejects(bg('drive.create', { password: 'short', name: 'Demo' }), (err) => err.code === 'invalid_params');
-  const created = await bg('drive.create', { password: MASTER, name: 'Demo' });
+test('create a vault in this browser, save a login, find it, lock, refuse a wrong password, unlock', { skip }, async () => {
+  await assert.rejects(bg('vault.create', { password: 'short' }), (err) => err.code === 'invalid_params');
+  const created = await bg('vault.create', { password: MASTER });
   assert.ok(created.vault_id);
-  assert.equal(created.synced, true, `uploaded to the fake Drive: ${JSON.stringify(await relay('google'))}`);
-  assert.equal((await bg('vault.state')).mode, 'browser');
+  const state = await bg('vault.state');
+  assert.deepEqual([state.mode, state.has_vault, state.locked], ['browser', true, false]);
   const tabId = await waitFor(() => relay('tab', pageUrl), { what: 'the page tab' });
   await bg('popup.edit-save', { tabId, fields: { title: 'Demo', username: 'demo@example.com', password: 'Demo-Pw-2026', urls: [pageUrl] } });
-  const found = await bg('popup.find', { url: pageUrl });
-  assert.equal(found.items.length, 1);
+  assert.equal((await bg('popup.find', { url: pageUrl })).items.length, 1);
   await bg('popup.lock');
   assert.equal((await bg('popup.status')).locked, true);
   await assert.rejects(bg('popup.unlock-password', { password: 'wrong one' }), (err) => err.code === 'wrong_password');
   await bg('popup.unlock-password', { password: MASTER });
   assert.equal((await bg('popup.status')).locked, false);
   assert.equal((await bg('popup.find', { url: pageUrl })).items.length, 1);
+  const found = await bg('popup.search', { query: 'Demo' });
+  assert.ok(found.items.every((i) => i.quarantined !== true), 'no unverified copy in a fresh vault');
 });
 
-test('sync, sign out of Google, open the vault from Drive again', { skip }, async () => {
-  await bg('drive.sync-now');
-  const out = await bg('drive.sign-out');
-  assert.equal(out.has_vault, false, 'this browser\'s copy is gone once Drive has every change');
-  await bg('drive.sign-in');
-  const { vaults } = await bg('drive.list');
-  assert.equal(vaults.length, 1);
-  await assert.rejects(bg('drive.open', { file_id: vaults[0].file_id, name: vaults[0].name, password: 'wrong one' }),
-    (err) => err.code === 'wrong_password');
-  await bg('drive.open', { file_id: vaults[0].file_id, name: vaults[0].name, password: MASTER });
-  assert.equal((await bg('popup.find', { url: pageUrl })).items.length, 1, 'the login came back from Drive');
+test('back up, delete the vault, and open the backup again in this browser', { skip }, async () => {
+  const copy = await bg('vault.export');
+  assert.match(copy.name, /^Passyble-\d{4}-\d{2}-\d{2}\.vault$/);
+  await assert.rejects(bg('vault.delete', { password: 'wrong one' }), (err) => err.code === 'wrong_password');
+  assert.equal((await bg('vault.delete', { password: MASTER })).has_vault, false);
+  await assert.rejects(bg('vault.open-file', { file: copy.file, password: 'wrong one' }), (err) => err.code === 'wrong_password');
+  assert.ok((await bg('vault.open-file', { file: copy.file, password: MASTER })).vault_id);
+  assert.equal((await bg('popup.find', { url: pageUrl })).items.length, 1, 'the login came back from the backup');
+});
+
+test('no network outside the add-on but the public version list', { skip }, async () => {
+  const refused = await relay('refused');
+  const other = refused.filter((url) => !url.startsWith('https://account.passyble.com/api/app-versions'));
+  assert.deepEqual(other, [], 'the vault in this browser sends nothing without an account');
 });
