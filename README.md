@@ -81,6 +81,10 @@ the data consent API. It reports the sync data consent as granted, because headl
 prompt (the consent code is unit-tested in `Extension/test/browser-branches.test.js`). Firefox doesn't let WebDriver
 run scripts in extension pages, so the demo page talks to the background through a test-only extension frame.
 
+Out of date: the test still drives the in-browser Google Drive flow, which the extension no longer has, and imports
+`Extension/test/helpers/fake-drive.js`, which is gone, so it fails before it starts. It needs a rewrite around a
+vault created in the browser.
+
 Last run (2026-11-08, Windows 11, Firefox 159.0.1 headless, on integrate/3l after the split): 4 of 4 passed. `web-ext lint`: 0 errors, 2 warnings
 (the dynamic `import()` of the content modules in `src/content/bridge.js` and `loader.js`; see the reviewer notes).
 
@@ -99,10 +103,10 @@ The overrides ([`manifest.overrides.json`](manifest.overrides.json)):
 * **Data consent** (required by AMO): `required: ["none"]`, so nothing leaves the browser by default, and optional
   `authenticationInfo`, `personallyIdentifyingInfo`, `financialAndPaymentInfo`. A page asks for them on the click
   that starts sending something from the extension itself (`Extension/src/shared/data-consent.js`): signing in to a
-  Passyble account in browser mode asks for the first two; Google Drive (**Continue with Google Drive**, **Move to
-  Google Drive**, **Sync now** / **Sign in again**) asks for all three, and the background's Google sign-in
-  (`Extension/src/background/local/google.js`) gets no token without them. App mode sends nothing itself (the
-  desktop app does the network work) and asks nothing.
+  Passyble account in browser mode asks for the first two, and the background's account sign-in
+  (`Extension/src/background/account.js`) gets no token without them. Google Drive sync is done by the desktop app,
+  not the add-on, so nothing asks for `financialAndPaymentInfo` today. App mode sends nothing itself (the desktop app
+  does the network work) and asks nothing.
 * `key` and `minimum_chrome_version` are dropped.
 
 ### The vault in this browser
@@ -113,38 +117,20 @@ shared code checks for WebAssembly and `storage.session` instead of the browser'
 (`browserVaultSupported()` in `Extension/src/shared/vault-mode.js`). Firefox keeps `storage.session` away from
 content scripts by itself (it has no `setAccessLevel`, and no content script access to that area).
 
-### Google Drive and Passyble account sign-in
+### Passyble account sign-in
 
-Both use `browser.identity.launchWebAuthFlow`. Firefox catches the redirect for this add-on ID at:
-
-| form | URL | used by |
-|---|---|---|
-| `getRedirectURL()` | `https://a616c7e5d8c971387d4568e8f94bdd4e9fe1b085.extensions.allizom.org/` | the Passyble account (`passyble-extension`) |
-| loopback (Firefox 86+) | `http://127.0.0.1/mozoauth2/a616c7e5d8c971387d4568e8f94bdd4e9fe1b085` | Google Drive |
-
-The hash is the SHA-1 of `pass@sensyble.com` (Firefox's `ext-identity.js`); `firefoxRedirectUrls()` computes both.
-Google takes redirects only on domains with verified ownership or on loopback addresses, and nobody can verify
-allizom.org, so Google Drive uses the loopback form: `webAuthRedirect(ext, { loopback: true })` in
-`Extension/src/background/web-auth.js` returns it in Firefox and the `chromiumapp.org` URL in Chromium. A silent
-renewal passes only `url` and `interactive` in Firefox (`webAuthFlowDetails()`): Firefox's schema refuses Chrome's
-`abortOnLoadForNonInteractive` and `timeoutMsForNonInteractive`.
-
-What the owner has to register (not done yet). The Google OAuth client is the Web application client of project
-`pass-511304` (Core/docs/EXTENSION_VAULT.md 6.2); its **Authorized redirect URIs** must list:
-
-| browser | redirect URI | status |
-|---|---|---|
-| Chrome, Edge, Brave (unpacked, the pinned `key`) | `https://bmjmlhhgfbpcbfbkbndlmmockkbdcaoo.chromiumapp.org/` | the ID in `CHROMIUM_EXTENSION_IDS` |
-| Chrome Web Store (and Brave, which installs from it) | `https://<Chrome Web Store ID>.chromiumapp.org/` | ID assigned at first publication |
-| Edge Add-ons | `https://<Edge Add-ons ID>.chromiumapp.org/` | ID assigned at first publication |
-| Firefox (any channel, add-on ID `pass@sensyble.com`) | `http://127.0.0.1/mozoauth2/a616c7e5d8c971387d4568e8f94bdd4e9fe1b085` | new |
+The account sign-in uses `browser.identity.launchWebAuthFlow`. Firefox catches the redirect for this add-on ID at
+`getRedirectURL()`, `https://a616c7e5d8c971387d4568e8f94bdd4e9fe1b085.extensions.allizom.org/`
+(`webAuthRedirect()` in `Extension/src/background/web-auth.js`). The hash is the SHA-1 of `pass@sensyble.com`
+(Firefox's `ext-identity.js`); `firefoxRedirectUrls()` computes it.
 
 The Passyble account service (client `passyble-extension`) takes `https://<id>.chromiumapp.org/`
 for every Chromium ID already; it must also accept Firefox's
 `https://a616c7e5d8c971387d4568e8f94bdd4e9fe1b085.extensions.allizom.org/`. Until then a Firefox sign-in in browser
-mode ends at the service's redirect error. The Firefox build also needs the Google client id at package time
-(`Extension/google-oauth.env`, `npm run google-config`), the same as the Chromium zips; without it Google Drive says
-it isn't set up in this build.
+mode ends at the service's redirect error.
+
+Google Drive sync is done by the desktop app, not the add-on (see `amo/reviewer-notes.md`): the add-on has no Google
+sign-in and needs no Google client id.
 
 ## What Firefox can't do
 
@@ -166,7 +152,7 @@ it isn't set up in this build.
 * **Browser AutoFill settings**: Firefox has only "Ask to save passwords" (`privacy.services.passwordSavingEnabled`),
   no address or card switch for extensions.
 
-Not verified here: Google Drive and account sign-in against the real services (they need the registrations above),
+Not verified here: account sign-in against the real service (it needs the registration above),
 and long-running use of the event page (Firefox may stop it sooner than Chrome stops a service worker; the vault
 then opens again from `storage.session` on the next request, which the Chromium tests cover).
 
@@ -174,7 +160,7 @@ then opens again from `storage.session` on the next request, which the Chromium 
 
 Please don't open a public issue for a vulnerability. How to report one privately, what to include and how
 fast we aim to answer are in [SECURITY.md](SECURITY.md), also published at
-https://passyble.com/vulnerability-disclosure/.
+https://www.passyble.com/vulnerability-disclosure/.
 
 Dependencies are checked for known vulnerabilities on every push and pull request and every Monday
 (`.github/workflows/dependency-audit.yml`: npm audit and osv-scanner), and Dependabot (`.github/dependabot.yml`)
@@ -190,6 +176,8 @@ any later version. This program is distributed in the hope that it will be usefu
 without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE)
 for the full text.
 
-Third-party parts keep their own licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Contributions
+Third-party parts keep their own licences: the shared extension's
+[THIRD_PARTY_NOTICES.md](https://github.com/sensyble/PassybleExtension/blob/main/THIRD_PARTY_NOTICES.md), which the
+add-on ships. Contributions
 are welcome under a Contributor License Agreement ([CONTRIBUTING.md](CONTRIBUTING.md)). The Passyble and
 Sensyble names and logos are trademarks of Sensyble LLC ([TRADEMARKS.md](TRADEMARKS.md)).

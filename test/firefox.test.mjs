@@ -70,7 +70,7 @@ test('the identity redirect URLs: SHA-1 of the add-on id, as Firefox computes th
   assert.equal(web, 'https://a616c7e5d8c971387d4568e8f94bdd4e9fe1b085.extensions.allizom.org/');
   assert.equal(loopback, 'http://127.0.0.1/mozoauth2/a616c7e5d8c971387d4568e8f94bdd4e9fe1b085');
   const readme = readFileSync(path.join(firefox, 'README.md'), 'utf8');
-  assert.ok(readme.includes(web) && readme.includes(loopback), 'README.md lists both for the OAuth clients');
+  assert.ok(readme.includes(web), 'README.md lists the account sign-in redirect');
 });
 
 test('the source zip workspace: only the crates the WebAssembly needs', () => {
