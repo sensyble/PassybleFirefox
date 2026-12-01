@@ -30,3 +30,9 @@ Permissions: `nativeMessaging` (the desktop app), `<all_urls>` (filling on every
 `contextMenus`, `clipboardWrite` (copy, then clear after 45 s), `alarms`, `idle`, `identity` (sign-in windows),
 `privacy` (offer to turn off Firefox's own password saving), `unlimitedStorage` (the vault in IndexedDB must not be
 evicted), `activeTab`.
+
+## Changes in 0.1.4
+
+The vault code (WebAssembly) no longer lets a vault copy sealed with a replaced key change the vault: what such a
+copy holds is kept as "(conflict)" copies that are not filled or offered until the user accepts them. No new
+permissions and no new network requests.
