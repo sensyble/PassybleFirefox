@@ -5,6 +5,7 @@
 //   unpacked/                the add-on as a folder, for about:debugging and web-ext.
 // Run `npm run wasm` in Extension/ first.
 import { readFile, writeFile, mkdir, rm, cp } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -106,9 +107,9 @@ node Firefox/scripts/package.mjs --out out
 \`\`\`
 
 \`out/pass-firefox.zip\` is then the add-on. To compare with the uploaded file, unzip both and compare
-src/wasm/. Rust embeds the build folder's path in panic messages, so build from a folder with the same
-path length, or compare everything except those strings; every other file is byte for byte the same
-(the zip has fixed timestamps and sorted entries).
+src/wasm/. Rust embeds source paths in panic messages; build-wasm.mjs maps the Core folder and the Cargo
+home to fixed names (/src and /cargo), so the folder you build in does not change them. Every other file
+is byte for byte the same (the zip has fixed timestamps and sorted entries).
 
 The add-on ID is ${GECKO_ID}. It talks to the Passyble desktop app over native messaging
 (com.sensyble.pass), or keeps its own encrypted vault in the browser (the WebAssembly above).
@@ -126,7 +127,8 @@ export async function buildFirefox({ withSource = true } = {}) {
   if (withSource) {
     const tracked = SOURCE_REPOS.flatMap((name) => execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: path.join(repo, name), encoding: 'utf8' })
       .split('\0').filter(Boolean).map((f) => `${name}/${f}`));
-    const files = sourceFiles(tracked);
+    // --cached still lists a tracked file that was deleted from the working tree; it is not part of this build.
+    const files = sourceFiles(tracked).filter((f) => existsSync(path.join(repo, f)));
     const wasmBindgen = /^wasm-bindgen\s*=\s*"=([^"]+)"/m.exec(await readFile(path.join(repo, 'Core', 'wasm', 'Cargo.toml'), 'utf8'))?.[1] || '?';
     const entries = await Promise.all(files.map(async (f) => ({ name: f, data: await readFile(path.join(repo, f)) })));
     entries.push({ name: 'Core/Cargo.toml', data: Buffer.from(sourceWorkspaceToml(await readFile(path.join(repo, 'Core', 'Cargo.toml'), 'utf8'))) });
