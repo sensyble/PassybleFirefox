@@ -69,6 +69,14 @@ export function sourceFiles(list) {
     .sort();
 }
 
+/**
+ * The files git tracks in `dir`, relative to it. Untracked files never go to AMO, even when they are not
+ * gitignored: a stray credentials file or scratch note in the working tree must not ship with the review source.
+ */
+export function trackedFiles(dir) {
+  return execFileSync('git', ['ls-files', '-z', '--cached'], { cwd: dir, encoding: 'utf8' }).split('\0').filter(Boolean);
+}
+
 function tool(command, args) {
   try { return execFileSync(command, args, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; }
 }
@@ -125,8 +133,7 @@ export async function buildFirefox({ withSource = true } = {}) {
   if (JSON.stringify(manifest) !== JSON.stringify(pkg.firefoxManifest)) throw new Error('the two Firefox manifests differ');
   let source = null;
   if (withSource) {
-    const tracked = SOURCE_REPOS.flatMap((name) => execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: path.join(repo, name), encoding: 'utf8' })
-      .split('\0').filter(Boolean).map((f) => `${name}/${f}`));
+    const tracked = SOURCE_REPOS.flatMap((name) => trackedFiles(path.join(repo, name)).map((f) => `${name}/${f}`));
     // --cached still lists a tracked file that was deleted from the working tree; it is not part of this build.
     const files = sourceFiles(tracked).filter((f) => existsSync(path.join(repo, f)));
     const wasmBindgen = /^wasm-bindgen\s*=\s*"=([^"]+)"/m.exec(await readFile(path.join(repo, 'Core', 'wasm', 'Cargo.toml'), 'utf8'))?.[1] || '?';

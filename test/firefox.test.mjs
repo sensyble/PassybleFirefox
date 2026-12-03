@@ -2,12 +2,14 @@
 //   node --test "Firefox/test/*.test.mjs"
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { inflateRawSync } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DATA_COLLECTION, GECKO_ID, GECKO_MIN_VERSION, OVERRIDES, firefoxRedirectUrls, toFirefoxManifest } from '../scripts/firefox-manifest.mjs';
-import { SOURCE_MEMBERS, buildFirefox, buildingNotes, sourceFiles, sourceWorkspaceToml } from '../scripts/package.mjs';
+import { SOURCE_MEMBERS, buildFirefox, buildingNotes, sourceFiles, sourceWorkspaceToml, trackedFiles } from '../scripts/package.mjs';
 import { WASM_FILES } from '../../Extension/scripts/package.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -85,6 +87,30 @@ test('the source zip workspace: only the crates the WebAssembly needs', () => {
   const notes = buildingNotes({ rustc: 'rustc 1.0.0', cargo: 'cargo 1.0.0', node: 'v1', wasmBindgen: '0.2.1', version: '9.9.9' });
   assert.match(notes, /wasm-bindgen-cli --version 0\.2\.1 --locked/);
   assert.ok(!notes.includes(EM));
+});
+
+test('the source zip takes tracked files only, never untracked ones that are not gitignored', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'passyble-source-'));
+  try {
+    const git = (...args) => execFileSync('git', args, { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'] });
+    git('init', '-q');
+    writeFileSync(path.join(dir, 'a.js'), 'export {};\n');
+    git('add', 'a.js');
+    writeFileSync(path.join(dir, 'credentials.json'), '{}\n');
+    writeFileSync(path.join(dir, '.npmrc'), 'x\n');
+    const files = trackedFiles(dir);
+    assert.ok(files.includes('a.js'));
+    assert.ok(!files.includes('credentials.json') && !files.includes('.npmrc'), files.join(', '));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('dependabot groups only minor and patch updates, so a major update gets its own pull request', () => {
+  const yml = readFileSync(path.join(firefox, '.github', 'dependabot.yml'), 'utf8');
+  const groups = yml.match(/^\s+patterns:/gm) || [];
+  assert.ok(groups.length >= 2);
+  assert.equal((yml.match(/^\s+update-types: \[minor, patch\]/gm) || []).length, groups.length);
 });
 
 const EM = String.fromCharCode(0x2014);

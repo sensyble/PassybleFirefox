@@ -22,7 +22,8 @@ cd Extension && npm run wasm && cd ../Firefox && npm run package
 * `Firefox/dist/pass-firefox.zip`: the add-on.
 * `Firefox/dist/pass-firefox-source.zip`: the source (the crates the WebAssembly is built from, the extension,
   this folder, `Cargo.lock`, a trimmed workspace `Cargo.toml`, and `BUILDING.md` with the tool versions this
-  package was built with and the steps to rebuild).
+  package was built with and the steps to rebuild). It takes only files git tracks, so commit a new source file
+  before packaging; untracked files never go to AMO.
 * Notes for reviewers: [`amo/reviewer-notes.md`](amo/reviewer-notes.md).
 * Bump `version` in `Extension/manifest.json` first; AMO refuses a version it has seen.
 
