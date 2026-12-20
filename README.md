@@ -91,6 +91,9 @@ The overrides ([`manifest.overrides.json`](manifest.overrides.json)):
   has no extension service workers. The event page has a DOM, so the clipboard is written and cleared there
   (`src/background/clipboard-clear.js`) and the `offscreen` permission is dropped. Like a service worker it is
   stopped when idle: the vault key waits in `storage.session` and the vault opens again from IndexedDB, as in Chrome.
+* **`webRequestBlocking`** (`add_permissions`): the HTTP sign-in prompt (`Extension/src/background/http-auth.js`)
+  answers `webRequest.onAuthRequired` with a Promise, which needs `"blocking"` in Firefox. Chromium uses
+  `"asyncBlocking"` with `webRequestAuthProvider` instead; Firefox knows that permission too and keeps it.
 * **ID**: `pass@sensyble.com`, the `allowed_extensions` entry of the native host manifest
   (`FIREFOX_EXTENSION_ID` in `Core/desktop-app/src-tauri/src/native_messaging.rs`) and the source of the redirect URLs.
 * **Minimum version 140**: built-in data consent (140), `storage.session` (115), `"world": "MAIN"` content scripts

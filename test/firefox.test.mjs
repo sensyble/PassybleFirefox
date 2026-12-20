@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { inflateRawSync } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DATA_COLLECTION, GECKO_ID, GECKO_MIN_VERSION, OVERRIDES, firefoxRedirectUrls, toFirefoxManifest } from '../scripts/firefox-manifest.mjs';
+import { DATA_COLLECTION, FIREFOX_ONLY_PERMISSIONS, GECKO_ID, GECKO_MIN_VERSION, OVERRIDES, firefoxRedirectUrls, toFirefoxManifest } from '../scripts/firefox-manifest.mjs';
 import { SOURCE_MEMBERS, buildFirefox, buildingNotes, sourceFiles, sourceWorkspaceToml, trackedFiles } from '../scripts/package.mjs';
 import { WASM_FILES } from '../../Extension/scripts/package.mjs';
 
@@ -51,9 +51,21 @@ test('the Firefox manifest: event page module, gecko id, minimum 140, data conse
   for (const key of OVERRIDES.remove_keys) assert.equal(ff[key], undefined, key);
   assert.ok(!ff.permissions.includes('offscreen'));
   for (const p of ['nativeMessaging', 'storage', 'identity', 'idle', 'unlimitedStorage', 'privacy']) assert.ok(ff.permissions.includes(p), p);
+  // The HTTP sign-in prompt: onAuthRequired with "blocking" and a Promise in Firefox.
+  for (const p of ['webRequest', 'webRequestBlocking']) assert.ok(ff.permissions.includes(p), p);
+  assert.ok(!chrome.permissions.includes('webRequestBlocking'), 'Chromium MV3 has no webRequestBlocking for extensions');
+  assert.equal(ff.permissions.filter((p) => p === 'webRequestBlocking').length, 1, 'added once');
   assert.match(ff.content_security_policy.extension_pages, /'wasm-unsafe-eval'/);
   assert.deepEqual(ff.content_scripts, chrome.content_scripts);
   assert.equal(chrome.background.service_worker, 'src/background.js', 'the shared manifest is untouched');
+});
+
+test('Firefox-only permissions are added once and never twice, also when the shared manifest has them', () => {
+  assert.deepEqual(FIREFOX_ONLY_PERMISSIONS, ['webRequestBlocking']);
+  const twice = toFirefoxManifest({ ...chrome, permissions: [...chrome.permissions, 'webRequestBlocking'] });
+  assert.equal(twice.permissions.filter((p) => p === 'webRequestBlocking').length, 1);
+  const none = toFirefoxManifest({ ...chrome, permissions: undefined });
+  assert.deepEqual(none.permissions, ['webRequestBlocking']);
 });
 
 test('the keyboard shortcuts pass through as they are, also commands without a key (the user records one in Options)', () => {
