@@ -123,10 +123,9 @@ The account sign-in uses `browser.identity.launchWebAuthFlow`. Firefox catches t
 (`webAuthRedirect()` in `Extension/src/background/web-auth.js`). The hash is the SHA-1 of `pass@sensyble.com`
 (Firefox's `ext-identity.js`); `firefoxRedirectUrls()` computes it.
 
-The Passyble account service (client `passyble-extension`) takes `https://<id>.chromiumapp.org/`
-for every Chromium ID already; it must also accept Firefox's
-`https://a616c7e5d8c971387d4568e8f94bdd4e9fe1b085.extensions.allizom.org/`. Until then a Firefox sign-in in browser
-mode ends at the service's redirect error.
+The Passyble account service (client `passyble-extension`) accepts this address from 0.2.0 on: the hash is in
+`OWN_EXTENSION_IDS` in `Accounts/src/oauth.rs`. With an account service that doesn't accept it, a Firefox sign-in in
+browser mode ends at the service's redirect error.
 
 Google Drive sync is done by the desktop app, not the add-on (see `amo/reviewer-notes.md`): the add-on has no Google
 sign-in and needs no Google client id.
