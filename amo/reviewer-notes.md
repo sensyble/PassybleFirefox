@@ -22,23 +22,26 @@ desktop app does all network work). With the vault in this browser:
    https://account.passyble.com/api/app-versions (`src/background/app-versions.js`: `credentials: "omit"`, no
    referrer, nothing about the user, device or vault). This is why `data_collection_permissions.required` is
    `["none"]`.
-2. **Sign in** (optional, a click on Sign in; Firefox first asks for the optional `authenticationInfo` and
+2. **Breach checks** (off by default, a switch in the settings; `src/background/local/breach-watch.js`): while the
+   vault is unlocked, `GET https://api.pwnedpasswords.com/range/<first 5 characters of a password's SHA-1>` with
+   `Add-Padding: true`, no credentials and no referrer, at most one every 2 seconds. The answer is compared locally.
+3. **Sign in** (optional, a click on Sign in; Firefox first asks for the optional `authenticationInfo` and
    `personallyIdentifyingInfo`, and without them the add-on gets no token): OAuth with PKCE at account.passyble.com in
    an `identity.launchWebAuthFlow` window, then token refresh and revoke (`src/background/account.js`). The add-on
    keeps the token and the account's e-mail address. Everything below needs this sign-in.
-3. **Passyble password** (opening a vault linked to the account, `src/background/account-keys.js`): the password and
+4. **Passyble password** (opening a vault linked to the account, `src/background/account-keys.js`): the password and
    the Secret Key never leave the browser. The add-on derives keys from them locally (Argon2id) and sends the e-mail
    address, a signature over a server nonce and a device name; the service answers with the account key wrapped for
    this device, which is unwrapped locally. A new browser can instead be approved from another device by number
    matching (`/v1/account-key/requests`).
-4. **Teams and Family shared vaults** (`src/background/teams/`): the member's public keys, invite answers, key
+5. **Teams and Family shared vaults** (`src/background/teams/`): the member's public keys, invite answers, key
    confirmations (fingerprints) and device approvals go to account.passyble.com. The shared vault files are
    end-to-end encrypted: the vault key is wrapped for each member's public key (HPKE) and the members list is
    signed (Ed25519), so Sensyble cannot read them. The add-on downloads a file, merges the user's edits in the
    WebAssembly and uploads the re-encrypted file (with `If-Match`) to the Passyble Cloud storage address the account
    service names (`/v1/cloud/devices`, HTTPS only). A shared vault can hold anything its members saved, cards
    included, but only ever inside that encrypted file.
-5. **Send links** (`src/background/teams/send-client.js`): a text the user types is sealed in the add-on; only the
+6. **Send links** (`src/background/teams/send-client.js`): a text the user types is sealed in the add-on; only the
    ciphertext and its expiry and view limits go to account.passyble.com (`/v1/sends`). The key stays in the link's
    `#` fragment, which browsers never send.
 
@@ -55,7 +58,15 @@ Dynamic imports: `src/content/bridge.js` and `src/content/loader.js` call
 Permissions: `nativeMessaging` (the desktop app), `<all_urls>` (filling on every site), `storage`, `scripting`,
 `contextMenus`, `clipboardWrite` (copy, then clear after 45 s), `alarms`, `idle`, `identity` (sign-in windows),
 `privacy` (offer to turn off Firefox's own password saving), `unlimitedStorage` (the vault in IndexedDB must not be
-evicted), `activeTab`.
+evicted), `activeTab`, `webRequest` and `webRequestBlocking` (only `onAuthRequired`, to offer saved logins when a site
+asks for HTTP basic or digest sign-in, and `onErrorOccurred`, to close that window when the request ends:
+`src/background/http-auth.js`; credentials are given only after the user picks a login and clicks Sign in). Optional:
+`notifications`, asked for when the user turns on the breach checks.
+
+## Changes in 0.2.0
+
+New permissions `webRequest` and `webRequestBlocking` (HTTP sign-in prompts, see above) and optional `notifications`.
+New network request, only when the user turns it on: the breach checks (Network, 2).
 
 ## Changes in 0.1.4
 
