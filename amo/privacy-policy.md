@@ -9,7 +9,7 @@ You choose one of two places in the add-on's settings ("Vault"):
 * In the Passyble app: if the Passyble desktop app is installed, the add-on talks to it on the same computer through Firefox's native messaging. The app holds and syncs the vault.
 * In this browser: the add-on keeps its own encrypted vault, with no app needed.
 
-Without a Passyble account, the add-on sends nothing about you or your vault to Sensyble or any other server: every few hours it asks account.passyble.com for the minimum supported version (a public list that is the same for everyone; nothing about you, your device or your vault is sent, though like any web request it shows your IP address). If you choose Sign in, it contacts the Passyble account service (see Signing in). There is no analytics, advertising or crash reporting.
+Without a Passyble account, the add-on sends nothing about you or your vault to Sensyble or any other server, unless you turn on the breach checks (see Vault in this browser): every few hours it asks account.passyble.com for the minimum supported version (a public list that is the same for everyone; nothing about you, your device or your vault is sent, though like any web request it shows your IP address). If you choose Sign in, it contacts the Passyble account service (see Signing in). There is no analytics, advertising or crash reporting.
 
 Reading pages
 
@@ -17,13 +17,13 @@ To find sign-in, 2FA, card and address fields, the add-on looks at the pages you
 
 Secrets
 
-The add-on gives a web page one login at a time, only for the site it is saved for. A password you just typed into a sign-in form is held in memory only until you answer the "Save login?" prompt, and for a minute at most. A copied password or code is cleared from the clipboard after 45 seconds.
+The add-on gives a web page one login at a time, only for the site it is saved for. A password you just typed into a sign-in form is held in memory only until you answer the "Save login?" prompt, and for five minutes at most. A copied password or code is cleared from the clipboard after 45 seconds.
 
 In app mode, the add-on never stores passwords, codes or other secrets. If you type your master password into the add-on's unlock form, it goes straight to the Passyble app on your computer, is used once and is never stored or logged.
 
 Vault in this browser
 
-The encrypted vault is stored in the add-on's own storage in this Firefox profile (IndexedDB). Your master password goes through Argon2id inside the add-on, and items are encrypted with XChaCha20-Poly1305. The master password never leaves your browser and is never stored or logged. While unlocked, the vault key is kept in the browser's session storage, which only the add-on's own pages can read, and it is removed when the vault locks (after the idle time you set, when your computer locks, and when Firefox closes). On its own, the vault in this browser does not sync, fetch website icons or check passwords against breach lists; shared vaults and Send links (see Signing in) are the only things it exchanges with Sensyble, always end-to-end encrypted. A backup is the same encrypted file, downloaded to your computer when you choose it. Removing the add-on or the Firefox profile deletes the vault in the browser, so keep a backup.
+The encrypted vault is stored in the add-on's own storage in this Firefox profile (IndexedDB). Your master password goes through Argon2id inside the add-on, and items are encrypted with XChaCha20-Poly1305. The master password never leaves your browser and is never stored or logged. While unlocked, the vault key is kept in the browser's session storage, which only the add-on's own pages can read, and it is removed when the vault locks (after the idle time you set, when your computer locks, and when Firefox closes). On its own, the vault in this browser does not sync or fetch website icons; shared vaults and Send links (see Signing in) are the only things it exchanges with Sensyble, always end-to-end encrypted. If you turn on "Check passwords for breaches automatically" (off by default), the add-on asks the Pwned Passwords service of Have I Been Pwned (api.pwnedpasswords.com) about your saved passwords while the vault is unlocked: it sends only the first 5 characters of each password's SHA-1 hash, never a password, a user name or a website, and compares the answer in your browser. Like any web request, it shows your IP address to that service. A backup is the same encrypted file, downloaded to your computer when you choose it. Removing the add-on or the Firefox profile deletes the vault in the browser, so keep a backup.
 
 What else it stores
 
@@ -45,9 +45,11 @@ Permissions
 * Storage, unlimited storage: keep settings, and a vault in this browser without Firefox removing it when space runs low.
 * Clipboard write, alarms: copy when you ask, and clear the clipboard after 45 seconds.
 * Context menus: "Fill with Passyble" and "Generate password".
+* Web requests (webRequest, webRequestBlocking): when a website asks for a user name and password in the browser's own dialog (HTTP sign-in), offer your saved logins for that site instead. Other requests are not read, changed or stored.
+* Notifications (optional, asked for when you turn on the breach checks): tell you when a saved password was found in a data breach.
 * Idle: lock the vault when your computer locks.
 * Identity: open the account sign-in window when you choose Sign in.
 
 Contact
 
-Sensyble LLC, Sheridan, Wyoming, USA. hello@sensyble.net. Full policy: https://www.passyble.com/privacy/
+Sensyble LLC, Sheridan, Wyoming, USA. support@passyble.com. Full policy: https://www.passyble.com/privacy/
