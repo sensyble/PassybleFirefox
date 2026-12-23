@@ -28,9 +28,9 @@ desktop app does all network work). With the vault in this browser:
 3. **Sign in** (optional, a click on Sign in; Firefox first asks for the optional `authenticationInfo` and
    `personallyIdentifyingInfo`, and without them the add-on gets no token): OAuth with PKCE at account.passyble.com in
    an `identity.launchWebAuthFlow` window, then token refresh and revoke (`src/background/account.js`). The add-on
-   keeps the token and the account's e-mail address. Everything below needs this sign-in.
+   keeps the token and the account's email address. Everything below needs this sign-in.
 4. **Passyble password** (opening a vault linked to the account, `src/background/account-keys.js`): the password and
-   the Secret Key never leave the browser. The add-on derives keys from them locally (Argon2id) and sends the e-mail
+   the Secret Key never leave the browser. The add-on derives keys from them locally (Argon2id) and sends the email
    address, a signature over a server nonce and a device name; the service answers with the account key wrapped for
    this device, which is unwrapped locally. A new browser can instead be approved from another device by number
    matching (`/v1/account-key/requests`).
@@ -45,7 +45,7 @@ desktop app does all network work). With the vault in this browser:
    ciphertext and its expiry and view limits go to account.passyble.com (`/v1/sends`). The key stays in the link's
    `#` fragment, which browsers never send.
 
-So the only data Sensyble can read is what sign-in needs (the e-mail address and tokens) and the metadata of
+So the only data Sensyble can read is what sign-in needs (the email address and tokens) and the metadata of
 shared vaults and sends. That is why the optional categories are `authenticationInfo` and
 `personallyIdentifyingInfo`; `financialAndPaymentInfo` was dropped in 0.1.4, since card data never leaves the browser
 except inside an end-to-end encrypted shared vault file. Google Drive sync is done by the desktop app, not the
